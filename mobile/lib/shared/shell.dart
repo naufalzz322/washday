@@ -162,6 +162,9 @@ class WashdayShell extends ConsumerWidget {
     final mq = MediaQuery.of(context);
     final gutter = WashdayViewport.gutter(context);
     final safeBottom = mq.padding.bottom;
+    // The floating navigation would sit on top of a form while the software
+    // keyboard is up, so it steps aside until typing finishes.
+    final keyboardOpen = mq.viewInsets.bottom > 0;
     final account = ref.watch(currentAccountProvider);
     final hasUnread =
         config.role == WashdayRole.customer &&
@@ -224,7 +227,7 @@ class WashdayShell extends ConsumerWidget {
               Expanded(child: child),
             ],
           ),
-          if (config.showOrderDock)
+          if (config.showOrderDock && !keyboardOpen)
             Positioned(
               left: 0,
               right: 0,
@@ -238,22 +241,23 @@ class WashdayShell extends ConsumerWidget {
                 ),
               ),
             ),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: navBottom,
-            child: Center(
-              child: SizedBox(
-                width: navWidth,
-                child: WashdayBottomNav(
-                  items: config.navItems,
-                  selectedIndex: config.selectedIndex,
-                  onSelected: (index) =>
-                      context.go(config.navItems[index].route),
+          if (!keyboardOpen)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: navBottom,
+              child: Center(
+                child: SizedBox(
+                  width: navWidth,
+                  child: WashdayBottomNav(
+                    items: config.navItems,
+                    selectedIndex: config.selectedIndex,
+                    onSelected: (index) =>
+                        context.go(config.navItems[index].route),
+                  ),
                 ),
               ),
             ),
-          ),
         ],
       ),
     );

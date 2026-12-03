@@ -8,6 +8,9 @@ import 'package:washday/app/router.dart';
 import 'package:washday/app/theme.dart';
 import 'package:washday/data/catalog_controller.dart';
 import 'package:washday/data/clock.dart';
+import 'package:washday/data/fixtures.dart';
+import 'package:washday/shared/brand.dart';
+import 'package:washday/shared/splash_screen.dart';
 import 'package:washday/shared/ui.dart';
 
 /// Fixed shop-clock instant so seed dates and date filters stay deterministic.
@@ -16,7 +19,18 @@ final _fixedNow = DateTime(2026, 10, 14, 10, 24);
 Widget _app() {
   return ProviderScope(
     overrides: [washdayClockProvider.overrideWithValue(() => _fixedNow)],
-    child: const WashdayApp(),
+    child: const WashdayApp(showSplash: false),
+  );
+}
+
+/// The app with the launch animation in front of it.
+///
+/// The splash does not wait for a first-frame timing here: the test renderer
+/// never reports one, and pumped time keeps the frames deterministic.
+Widget _splashApp() {
+  return ProviderScope(
+    overrides: [washdayClockProvider.overrideWithValue(() => _fixedNow)],
+    child: const WashdayApp(splashWaitsForFirstFrame: false),
   );
 }
 
@@ -58,6 +72,58 @@ void main() {
     final fontLoader = FontLoader('InterTight')
       ..addFont(rootBundle.load('assets/fonts/InterTight-Variable.ttf'));
     await fontLoader.load();
+  });
+
+  testWidgets('the splash plays, then hands over to the welcome screen', (
+    tester,
+  ) async {
+    _usePhone(tester);
+
+    await tester.pumpWidget(_splashApp());
+    await tester.pump();
+
+    // The splash covers the app while the intro runs.
+    expect(find.byType(WashdaySplashScreen), findsOneWidget);
+
+    // The droplet lands in the tile.
+    await tester.pump(const Duration(milliseconds: 900));
+    expect(find.byType(WashdayDroplet), findsOneWidget);
+
+    // After the minimum duration the splash lifts and the app takes taps.
+    await tester.pump(const Duration(milliseconds: 2400));
+    await tester.pump();
+
+    expect(find.byType(WashdaySplashScreen), findsNothing);
+    expect(find.text('Get started'), findsOneWidget);
+
+    await tester.tap(find.text('Get started'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Use your details to sign in.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the splash shows the finished logo with reduce motion', (
+    tester,
+  ) async {
+    _usePhone(tester);
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+
+    await tester.pumpWidget(_splashApp());
+    await tester.pump();
+
+    expect(find.byType(WashdaySplashScreen), findsOneWidget);
+    expect(find.byType(WashdayDroplet), findsOneWidget);
+
+    // It still hands over after the minimum duration.
+    await tester.pump(const Duration(milliseconds: 3300));
+    await tester.pump();
+
+    expect(find.byType(WashdaySplashScreen), findsNothing);
+    expect(find.text('Get started'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   test('owner catalog edits stay in session and restore cleanly', () {
@@ -257,6 +323,11 @@ void main() {
     expect(find.text('Profile'), findsOneWidget);
     expect(find.text('PREFERENCES'), findsOneWidget);
     expect(find.text('Help & support'), findsOneWidget);
+    expect(
+      find.text('Notifications'),
+      findsNothing,
+      reason: 'Notifications should not be listed on the settings page',
+    );
 
     await tester.drag(
       find.byType(SingleChildScrollView).first,
@@ -285,6 +356,109 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Use your details to sign in.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('customer profile edits name and phone', (tester) async {
+    _usePhone(tester);
+
+    final router = buildWashdayRouter();
+    await tester.pumpWidget(_routerApp(router));
+    await tester.pumpAndSettle();
+
+    router.go('/customer/profile');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Edit profile'), findsOneWidget);
+    expect(find.text('Loyalty card'), findsNothing);
+    expect(find.text('Phone'), findsOneWidget);
+    expect(find.text('Optional · not added'), findsOneWidget);
+
+    await tester.tap(find.text('Edit profile'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+        'Update the name, email and number the shop uses to reach you.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('profile-name-field')), findsOneWidget);
+    expect(find.byKey(const Key('profile-phone-field')), findsOneWidget);
+
+    // An empty name is refused.
+    await tester.enterText(find.byKey(const Key('profile-name-field')), '   ');
+    await tester.tap(find.byKey(const Key('profile-save')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Enter your name.'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const Key('profile-name-field')),
+      'Alex Rivera',
+    );
+    await tester.enterText(
+      find.byKey(const Key('profile-email-field')),
+      'alex.rivera@washday.test',
+    );
+    await tester.enterText(
+      find.byKey(const Key('profile-phone-field')),
+      '0812 3456',
+    );
+    await tester.tap(find.byKey(const Key('profile-save')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Alex Rivera'), findsAtLeastNWidgets(1));
+    expect(find.text('0812 3456'), findsOneWidget);
+    expect(find.text('alex.rivera@washday.test'), findsAtLeastNWidgets(1));
+    expect(find.text('Enter your name.'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the edit profile page keeps the form above the keyboard', (
+    tester,
+  ) async {
+    _usePhone(tester);
+
+    final router = buildWashdayRouter();
+    await tester.pumpWidget(_routerApp(router));
+    await tester.pumpAndSettle();
+
+    router.go('/customer/edit-profile');
+    await tester.pumpAndSettle();
+
+    // A 300 px software keyboard leaves 544 px of screen above it.
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    final keyboardTop = 844 - 300;
+
+    final phone = find.byKey(const Key('profile-phone-field'));
+    await tester.enterText(phone, '0812 3456');
+    await tester.pumpAndSettle();
+
+    // The field being typed into stays above the keyboard.
+    expect(
+      tester.getRect(phone).bottom,
+      lessThanOrEqualTo(keyboardTop),
+      reason: 'the phone field is hidden behind the keyboard',
+    );
+
+    // The save action can be scrolled into the space above the keyboard.
+    final save = find.byKey(const Key('profile-save'));
+    await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(save).bottom,
+      lessThanOrEqualTo(keyboardTop),
+      reason: 'the save action is hidden behind the keyboard',
+    );
+    await tester.tap(save, warnIfMissed: false);
+    await tester.pumpAndSettle();
+
+    // Saving returns to the profile with the new number in place.
+    expect(find.text('Profile'), findsOneWidget);
+    expect(find.text('0812 3456'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -343,7 +517,12 @@ void main() {
     expect(find.text('LDR-0031 · Wash & fold'), findsOneWidget);
     expect(find.text('2 of 10'), findsOneWidget);
 
-    await tester.ensureVisible(find.widgetWithText(WashdayFilterChip, 'All'));
+    // Scroll the strip back to the first chip.
+    await tester.drag(
+      find.byKey(const Key('orders-status-scroll')),
+      const Offset(200, 0),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(WashdayFilterChip, 'All'));
     await tester.pumpAndSettle();
 
@@ -354,6 +533,7 @@ void main() {
     expect(find.text('10 orders'), findsOneWidget);
 
     await tester.ensureVisible(find.byKey(const Key('orders-filter-button')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('orders-filter-button')));
     await tester.pumpAndSettle();
 
@@ -390,6 +570,7 @@ void main() {
     expect(find.text('LDR-0045 · Press only'), findsOneWidget);
 
     await tester.ensureVisible(find.byKey(const Key('orders-filter-button')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('orders-filter-button')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Last 30 days'));
@@ -405,6 +586,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.ensureVisible(find.byKey(const Key('orders-filter-button')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('orders-filter-button')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Today'));
@@ -422,6 +604,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.ensureVisible(find.byKey(const Key('orders-filter-button')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('orders-filter-button')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Custom range'));
@@ -549,16 +732,19 @@ void main() {
 
     expect(offset(), 0);
     expect(
-      tester
-          .widget<GestureDetector>(
-            find.descendant(
-              of: find.byKey(const Key('orders-status-left')),
-              matching: find.byType(GestureDetector),
-            ),
-          )
-          .onTap,
-      isNull,
-      reason: 'Left arrow should start disabled at the first chip',
+      find.descendant(
+        of: find.byKey(const Key('orders-status-left')),
+        matching: find.byIcon(Icons.chevron_left_rounded),
+      ),
+      findsNothing,
+      reason: 'Left arrow should be hidden at the first chip',
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('orders-status-right')),
+        matching: find.byIcon(Icons.chevron_right_rounded),
+      ),
+      findsOneWidget,
     );
 
     await tester.tap(find.byKey(const Key('orders-status-right')));
@@ -573,12 +759,99 @@ void main() {
 
     expect(offset(), 0);
     expect(find.text('All'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('orders-status-left')),
+        matching: find.byIcon(Icons.chevron_left_rounded),
+      ),
+      findsNothing,
+      reason: 'Left arrow should be hidden again at the first chip',
+    );
 
     // A manual drag also scrolls the row.
     await tester.drag(scrollable, const Offset(-200, 0));
     await tester.pumpAndSettle();
 
     expect(offset(), greaterThan(0));
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('orders-status-left')),
+        matching: find.byIcon(Icons.chevron_left_rounded),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('status chips hide the arrow that has nothing to scroll to', (
+    tester,
+  ) async {
+    _usePhone(tester);
+
+    final router = buildWashdayRouter();
+    await tester.pumpWidget(_routerApp(router));
+    await tester.pumpAndSettle();
+
+    router.go('/customer/orders');
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pumpAndSettle();
+
+    final scrollable = find.byKey(const Key('orders-status-scroll'));
+    double offset() =>
+        tester.widget<SingleChildScrollView>(scrollable).controller!.offset;
+
+    // Scroll to the end of the row.
+    await tester.drag(scrollable, const Offset(-600, 0));
+    await tester.pumpAndSettle();
+
+    expect(offset(), greaterThan(0));
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('orders-status-right')),
+        matching: find.byIcon(Icons.chevron_right_rounded),
+      ),
+      findsNothing,
+      reason: 'Right arrow should be hidden at the end of the row',
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('orders-status-left')),
+        matching: find.byIcon(Icons.chevron_left_rounded),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('voucher chips show arrows only while the row can scroll', (
+    tester,
+  ) async {
+    _usePhone(tester);
+
+    final router = buildWashdayRouter();
+    await tester.pumpWidget(_routerApp(router));
+    await tester.pumpAndSettle();
+
+    router.go('/customer/vouchers');
+    await tester.pumpAndSettle();
+
+    final scrollable = find.byKey(const Key('vouchers-status-scroll'));
+    double offset() =>
+        tester.widget<SingleChildScrollView>(scrollable).controller!.offset;
+
+    // The four chips carry their own counts, so the row overflows at 390 px
+    // and only the trailing arrow shows.
+    expect(offset(), 0);
+    expect(find.byKey(const Key('vouchers-status-left')), findsNothing);
+    expect(find.byKey(const Key('vouchers-status-right')), findsOneWidget);
+
+    await tester.drag(scrollable, const Offset(-600, 0));
+    await tester.pumpAndSettle();
+
+    expect(offset(), greaterThan(0));
+    expect(find.byKey(const Key('vouchers-status-right')), findsNothing);
+    expect(find.byKey(const Key('vouchers-status-left')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -638,6 +911,7 @@ void main() {
       '/customer/orders/LDR-0042/receipt',
       '/customer/vouchers',
       '/customer/profile',
+      '/customer/edit-profile',
       '/customer/loyalty',
       '/customer/notifications',
       '/customer/settings',
@@ -716,6 +990,73 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('vouchers list every offer and filter by state', (tester) async {
+    _usePhone(tester);
+
+    final router = buildWashdayRouter();
+    await tester.pumpWidget(_routerApp(router));
+    await tester.pumpAndSettle();
+
+    router.go('/customer/vouchers');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Your vouchers'), findsOneWidget);
+    expect(find.text('Pick one offer for your next order.'), findsOneWidget);
+    expect(find.text('4 vouchers'), findsOneWidget);
+    expect(find.text('WELCOME10'), findsOneWidget);
+    expect(find.text('FOLD15'), findsOneWidget);
+    expect(find.text('WEEKEND5'), findsOneWidget);
+    expect(find.text('LOYAL20'), findsOneWidget);
+    expect(find.text('10% off'), findsOneWidget);
+    expect(find.text('15% off'), findsOneWidget);
+    expect(
+      find.text('No minimum spend · discount capped at 3.00'),
+      findsOneWidget,
+    );
+    expect(find.text('Browse services'), findsNothing);
+
+    await tester.ensureVisible(find.byKey(const ValueKey('voucher-chip-used')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('voucher-chip-used')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('0 of 4'), findsOneWidget);
+    expect(find.text('No used vouchers yet'), findsOneWidget);
+    expect(find.text('WELCOME10'), findsNothing);
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('voucher-chip-expired')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('voucher-chip-expired')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('LOYAL20'), findsOneWidget);
+    expect(find.text('Expired'), findsWidgets);
+    expect(find.text('Expired 30 Sep'), findsOneWidget);
+    expect(find.text('Copy'), findsNothing);
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('voucher-chip-active')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('voucher-chip-active')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('3 of 4'), findsOneWidget);
+    expect(find.text('WELCOME10'), findsOneWidget);
+    expect(find.text('LOYAL20'), findsNothing);
+
+    await tester.ensureVisible(find.byKey(const ValueKey('voucher-chip-all')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('voucher-chip-all')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('4 vouchers'), findsOneWidget);
+    expect(find.text('LOYAL20'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('vouchers focus on the code and confirm a copy', (tester) async {
     _usePhone(tester);
 
@@ -743,9 +1084,14 @@ void main() {
 
     expect(find.text('Your vouchers'), findsOneWidget);
     expect(find.text('WELCOME10'), findsOneWidget);
-    expect(find.text('Browse services'), findsNothing);
 
-    await tester.tap(find.text('Copy'));
+    final copy = find.descendant(
+      of: find.byKey(const Key('voucher-ticket-WELCOME10')),
+      matching: find.text('Copy'),
+    );
+    await tester.ensureVisible(copy);
+    await tester.pumpAndSettle();
+    await tester.tap(copy);
     await tester.pumpAndSettle();
 
     expect(find.text('Copied'), findsOneWidget);
@@ -759,8 +1105,75 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
 
-    expect(find.text('Copy'), findsOneWidget);
+    expect(find.text('Copy'), findsNWidgets(3));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('checkout offers every active voucher and weighing uses it', (
+    tester,
+  ) async {
+    _usePhone(tester);
+
+    final router = buildWashdayRouter();
+    await tester.pumpWidget(_routerApp(router));
+    await tester.pumpAndSettle();
+
+    router.go('/customer/checkout/shirts-wash-fold');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Review order'), findsOneWidget);
+    expect(find.text('Selected'), findsOneWidget);
+    expect(find.text('WELCOME10 · 10% off'), findsOneWidget);
+    expect(find.text('FOLD15 · 15% off'), findsOneWidget);
+    expect(find.text('WEEKEND5 · 5% off'), findsOneWidget);
+    expect(find.text('No voucher'), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(const Key('voucher-FOLD15')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('voucher-FOLD15')));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(const Key('place-order')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('place-order')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Order placed.'), findsOneWidget);
+    expect(find.text('LDR-0053'), findsOneWidget);
+
+    router.go('/clerk/queue/LDR-0053');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('accept-order')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('record-drop-off')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('weigh-order')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('FOLD15 · 15% off'), findsOneWidget);
+    expect(find.text('Minimum spend 6.00 · capped at 8.00'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('weigh-measure')), '6');
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('1.80'), findsOneWidget);
+    expect(find.text('12.00'), findsOneWidget);
+    final total = tester.widget<Text>(find.byKey(const Key('weigh-total')));
+    expect(total.data, '10.20');
+    expect(tester.takeException(), isNull);
+  });
+
+  test('each voucher offer applies its own percentage, minimum and cap', () {
+    expect(welcomeVoucher.discountFor(8.40), closeTo(0.84, 0.001));
+    expect(welcomeVoucher.discountFor(100), 5.00);
+    expect(welcomeVoucher.discountFor(2.00), 0);
+    expect(foldVoucher.discountFor(4.00), 0);
+    expect(foldVoucher.discountFor(20.00), closeTo(3.00, 0.001));
+    expect(weekendVoucher.discountFor(10.00), closeTo(0.50, 0.001));
+    expect(weekendVoucher.discountFor(100.00), 3.00);
+    expect(loyaltyVoucher.discountFor(9.00), 0);
+    expect(loyaltyVoucher.discountFor(20.00), closeTo(4.00, 0.001));
   });
 
   testWidgets('welcome leads into the customer and owner areas', (

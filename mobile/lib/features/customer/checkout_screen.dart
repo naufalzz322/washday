@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/theme.dart';
 import '../../data/catalog_controller.dart';
+import '../../data/fixtures.dart';
 import '../../data/models.dart';
 import '../../data/orders_controller.dart';
 import '../../data/seed.dart';
@@ -23,7 +24,15 @@ class CheckoutScreen extends ConsumerStatefulWidget {
 class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   final _noteController = TextEditingController();
   String _dropOff = 'Today';
-  bool _useVoucher = true;
+  String? _voucherCode;
+
+  @override
+  void initState() {
+    super.initState();
+    final account = ref.read(currentAccountProvider);
+    final vouchers = activeVouchersFor(account.customerId);
+    _voucherCode = vouchers.isEmpty ? null : vouchers.first.offer.code;
+  }
 
   @override
   void dispose() {
@@ -40,7 +49,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           service: service,
           dropOff: _dropOff,
           note: _noteController.text,
-          useWelcomeVoucher: _useVoucher,
+          voucherCode: _voucherCode,
         );
     context.go('/customer/order-placed/${order.id}');
   }
@@ -50,7 +59,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final catalog = ref.watch(catalogProvider);
     final service = catalog.findService(widget.serviceId);
     final account = ref.watch(currentAccountProvider);
-    final voucher = voucherFor(account.customerId);
+    final vouchers = activeVouchersFor(account.customerId);
+    final selectedOffer = voucherOfferByCode(_voucherCode);
 
     if (service == null) {
       return WashdayPage(
@@ -88,8 +98,6 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     }
 
     final category = _categoryFor(catalog.categories, service);
-    final canUseVoucher =
-        voucher != null && voucher.status == VoucherStatus.active;
 
     return WashdayPage(
       bottomClearance: 112,
@@ -239,56 +247,68 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
             ],
           ),
         ),
-        if (canUseVoucher)
-          WashdayCard(
-            padding: const EdgeInsets.fromLTRB(16, 15, 16, 16),
-            shadow: false,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    const Expanded(
-                      child: WashdayKicker(
-                        'Voucher',
-                        color: WashdayColors.amber700,
-                      ),
+        WashdayCard(
+          padding: const EdgeInsets.fromLTRB(16, 15, 16, 16),
+          shadow: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: WashdayKicker(
+                      'Voucher',
+                      color: WashdayColors.amber700,
                     ),
-                    WashdayStatusPill(
-                      _useVoucher ? 'Selected' : 'Not applied',
-                      tone: _useVoucher
-                          ? WashdayTone.warning
-                          : WashdayTone.neutral,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text('WELCOME10 · 10% off', style: WashdayType.title(size: 17)),
-                const SizedBox(height: 4),
+                  ),
+                  WashdayStatusPill(
+                    selectedOffer == null ? 'Not applied' : 'Selected',
+                    tone: selectedOffer == null
+                        ? WashdayTone.neutral
+                        : WashdayTone.warning,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              if (vouchers.isEmpty)
                 Text(
-                  'Minimum spend 3.00 · discount capped at 5.00. Applied when the shop weighs your bag.',
+                  'No vouchers available right now.',
                   style: WashdayType.muted(size: 12, height: 1.45),
+                )
+              else ...[
+                Text(
+                  'Pick one offer for this order.',
+                  style: WashdayType.title(size: 17),
                 ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    WashdayFilterChip(
-                      label: 'Apply WELCOME10',
-                      selected: _useVoucher,
-                      onTap: () => setState(() => _useVoucher = true),
-                    ),
-                    WashdayFilterChip(
-                      label: 'No voucher',
-                      selected: !_useVoucher,
-                      onTap: () => setState(() => _useVoucher = false),
-                    ),
-                  ],
+                const SizedBox(height: 10),
+                for (final voucher in vouchers) ...[
+                  _VoucherOption(
+                    key: Key('voucher-${voucher.offer.code}'),
+                    title:
+                        '${voucher.offer.code} · ${voucher.offer.discountLabel}',
+                    subtitle: _ruleLine(voucher.offer),
+                    selected: _voucherCode == voucher.offer.code,
+                    onTap: () =>
+                        setState(() => _voucherCode = voucher.offer.code),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                _VoucherOption(
+                  key: const Key('voucher-none'),
+                  title: 'No voucher',
+                  subtitle: 'Pay the full total at weighing.',
+                  selected: _voucherCode == null,
+                  onTap: () => setState(() => _voucherCode = null),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'The discount is checked at weighing, when the final total is known.',
+                  style: WashdayType.muted(size: 11.5, height: 1.45),
                 ),
               ],
-            ),
+            ],
           ),
+        ),
         const WashdayNotice(
           title: 'Final total',
           body:
@@ -350,4 +370,92 @@ LaundryCategory? _categoryFor(
     }
   }
   return null;
+}
+
+String _ruleLine(VoucherOffer offer) {
+  final cap = offer.cap.toStringAsFixed(2);
+  if (offer.minimumSpend <= 0) return 'No minimum spend · capped at $cap';
+  return 'Minimum spend ${offer.minimumSpend.toStringAsFixed(2)} · capped at $cap';
+}
+
+class _VoucherOption extends StatelessWidget {
+  const _VoucherOption({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? WashdayColors.teal100 : WashdayColors.surfaceMuted,
+        borderRadius: BorderRadius.circular(WashdayRadii.control),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(WashdayRadii.control),
+              border: Border.all(
+                color: selected
+                    ? WashdayColors.teal200
+                    : WashdayColors.hairline,
+              ),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 1),
+                  child: Icon(
+                    selected
+                        ? Icons.radio_button_checked_rounded
+                        : Icons.radio_button_unchecked_rounded,
+                    size: 19,
+                    color: selected
+                        ? WashdayColors.teal700
+                        : WashdayColors.slate400,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: WashdayType.style(
+                          size: 13.5,
+                          weight: 650,
+                          color: WashdayColors.ink,
+                          height: 1.3,
+                          tabularFigures: true,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        subtitle,
+                        style: WashdayType.muted(size: 11.5, height: 1.4),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

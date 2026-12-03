@@ -1,0 +1,14 @@
+flutter_launcher_icons:
+  android: "ic_launcher"
+  ios: true
+  image_path: "assets/icons/app_icon_1024.png"
+  remove_alpha_ios: true
+  min_sdk_android: 21
+  adaptive_icon_background: "#0C1A23"
+  adaptive_icon_foreground: "assets/icons/adaptive_foreground_1024.png"
+  adaptive_icon_monochrome: "assets/icons/adaptive_monochrome_1024.png"
+  web:
+    generate: true
+    image_path: "assets/icons/app_icon_1024.png"
+    background_color: "#0C1A23"
+    theme_color: "#0C1A23"

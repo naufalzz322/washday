@@ -443,7 +443,7 @@ class _PromoCard extends StatelessWidget {
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            '10% off your order',
+                            '${welcomeVoucher.percent}% off your order',
                             style: WashdayType.style(
                               size: titleSize,
                               weight: 670,
@@ -487,7 +487,9 @@ class _PromoCard extends StatelessWidget {
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            'Minimum spend 3.00 · discount capped at 5.00',
+                            welcomeVoucher.minimumSpend <= 0
+                                ? 'No minimum spend · discount capped at ${welcomeVoucher.cap.toStringAsFixed(2)}'
+                                : 'Minimum spend ${welcomeVoucher.minimumSpend.toStringAsFixed(2)} · discount capped at ${welcomeVoucher.cap.toStringAsFixed(2)}',
                             style: WashdayType.muted(size: 12, height: 1.45),
                           ),
                         ],

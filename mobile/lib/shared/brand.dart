@@ -34,6 +34,17 @@ class WashdayBrandMark extends StatelessWidget {
   }
 }
 
+/// Just the white droplet (with its ink highlight), for animating on its own.
+class WashdayDroplet extends StatelessWidget {
+  const WashdayDroplet({super.key, required this.size});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) =>
+      CustomPaint(size: Size.square(size), painter: const _DropletPainter());
+}
+
 class _DropletPainter extends CustomPainter {
   const _DropletPainter();
 

@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
@@ -289,6 +290,59 @@ class WashdayCountPill extends StatelessWidget {
             weight: 640,
             color: WashdayColors.textSecondary,
             height: 1.2,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Nudge arrow for a horizontally scrollable chip row.
+///
+/// The arrow floats over the row's edge rather than sitting beside it, so the
+/// chips keep the full width of the card and the arrow appears only while
+/// there is something to scroll to in that direction: the caller mounts the
+/// leading arrow after the first chip leaves the start and the trailing arrow
+/// until the last chip arrives, so the row never shows a dead control. The
+/// pill is frosted, so the chip sliding underneath it reads as a little
+/// blurred instead of colliding with the arrow.
+class WashdayScrollArrow extends StatelessWidget {
+  const WashdayScrollArrow({
+    super.key,
+    required this.icon,
+    required this.semanticLabel,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String semanticLabel;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(WashdayRadii.pill);
+    return Semantics(
+      button: true,
+      label: semanticLabel,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: ClipRRect(
+            borderRadius: radius,
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 2.5, sigmaY: 2.5),
+              child: Container(
+                width: 28,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: WashdayColors.white.withValues(alpha: 0.88),
+                  borderRadius: radius,
+                  border: Border.all(color: WashdayColors.hairlineStrong),
+                ),
+                child: Icon(icon, size: 20, color: WashdayColors.inkSecondary),
+              ),
+            ),
           ),
         ),
       ),
@@ -639,11 +693,15 @@ class WashdayFilterChip extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.count,
   });
 
   final String label;
   final bool selected;
   final VoidCallback onTap;
+
+  /// Optional number shown beside the label, so a chip carries its own count.
+  final int? count;
 
   @override
   Widget build(BuildContext context) {
@@ -669,16 +727,253 @@ class WashdayFilterChip extends StatelessWidget {
           // stretching to the full row.
           child: Center(
             widthFactor: 1,
-            child: Text(
-              label,
-              style: WashdayType.style(
-                size: 12,
-                weight: selected ? 650 : 590,
-                color: selected ? Colors.white : WashdayColors.textSecondary,
-              ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  label,
+                  style: WashdayType.style(
+                    size: 12,
+                    weight: selected ? 650 : 590,
+                    color: selected
+                        ? Colors.white
+                        : WashdayColors.textSecondary,
+                  ),
+                ),
+                if (count != null) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 5,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: selected
+                          ? Colors.white.withValues(alpha: 0.2)
+                          : WashdayColors.surfaceMuted,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '$count',
+                      style: WashdayType.style(
+                        size: 10.5,
+                        weight: 650,
+                        color: selected
+                            ? Colors.white
+                            : WashdayColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// One chip in a [WashdayStatusChipRow].
+class WashdayChipItem {
+  const WashdayChipItem({
+    required this.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.count,
+  });
+
+  /// Key of the rendered chip, so the row can bring it into view.
+  final Key key;
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final int? count;
+}
+
+/// Horizontally scrollable filter chip row with floating nudge arrows.
+///
+/// The chips sit in one row and page sideways when they no longer fit. The
+/// arrows float over the row's edge and are mounted only while there is
+/// something to scroll to in that direction, so the row never shows a dead
+/// control. The arrow pill is frosted, so a chip sliding underneath it reads
+/// as a little blurred rather than colliding with the arrow.
+class WashdayStatusChipRow extends StatefulWidget {
+  const WashdayStatusChipRow({
+    super.key,
+    required this.items,
+    this.trailing,
+    this.scrollKey,
+    this.leadingArrowKey,
+    this.trailingArrowKey,
+    this.leadingSemanticLabel = 'Scroll filters left',
+    this.trailingSemanticLabel = 'Scroll filters right',
+  });
+
+  final List<WashdayChipItem> items;
+
+  /// Optional control pinned after the chips, such as a Filters button.
+  final Widget? trailing;
+
+  final Key? scrollKey;
+  final Key? leadingArrowKey;
+  final Key? trailingArrowKey;
+  final String leadingSemanticLabel;
+  final String trailingSemanticLabel;
+
+  @override
+  State<WashdayStatusChipRow> createState() => _WashdayStatusChipRowState();
+}
+
+class _WashdayStatusChipRowState extends State<WashdayStatusChipRow> {
+  static const _scrollStep = 88.0;
+
+  late final ScrollController _scrollController = ScrollController();
+  final List<BuildContext?> _chipContexts = [];
+
+  bool _canScrollLeft = false;
+  bool _canScrollRight = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_updateArrowVisibility);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _updateArrowVisibility();
+    });
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _updateArrowVisibility() {
+    if (!_scrollController.hasClients) return;
+    final position = _scrollController.position;
+    if (!position.hasContentDimensions || !position.hasViewportDimension) {
+      return;
+    }
+    final canLeft = position.pixels > 1;
+    final canRight = position.pixels < position.maxScrollExtent - 1;
+    if (canLeft != _canScrollLeft || canRight != _canScrollRight) {
+      setState(() {
+        _canScrollLeft = canLeft;
+        _canScrollRight = canRight;
+      });
+    }
+  }
+
+  void _nudge(double direction) {
+    if (!_scrollController.hasClients) return;
+    final position = _scrollController.position;
+    final target = (position.pixels + direction * _scrollStep).clamp(
+      0.0,
+      position.maxScrollExtent,
+    );
+    _scrollController.animateTo(
+      target,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  /// Brings the tapped chip fully into view after the row rebuilds.
+  void _select(int index) {
+    final item = widget.items[index];
+    item.onTap();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || index >= _chipContexts.length) return;
+      final chipContext = _chipContexts[index];
+      if (chipContext == null || !chipContext.mounted) return;
+      Scrollable.ensureVisible(
+        chipContext,
+        alignment: 0.5,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _chipContexts
+      ..clear()
+      ..addAll(List<BuildContext?>.filled(widget.items.length, null));
+
+    return NotificationListener<ScrollMetricsNotification>(
+      onNotification: (_) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _updateArrowVisibility();
+        });
+        return false;
+      },
+      child: Stack(
+        children: [
+          SizedBox(
+            width: double.infinity,
+            child: SingleChildScrollView(
+              key: widget.scrollKey,
+              controller: _scrollController,
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.hardEdge,
+              padding: const EdgeInsets.symmetric(horizontal: 2),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (var index = 0; index < widget.items.length; index++) ...[
+                    Builder(
+                      builder: (chipContext) {
+                        _chipContexts[index] = chipContext;
+                        final item = widget.items[index];
+                        return WashdayFilterChip(
+                          key: item.key,
+                          label: item.label,
+                          selected: item.selected,
+                          count: item.count,
+                          onTap: () => _select(index),
+                        );
+                      },
+                    ),
+                    const SizedBox(width: 7),
+                  ],
+                  if (widget.trailing != null) widget.trailing!,
+                ],
+              ),
+            ),
+          ),
+          if (_canScrollLeft)
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              child: Center(
+                child: WashdayScrollArrow(
+                  key: widget.leadingArrowKey,
+                  icon: Icons.chevron_left_rounded,
+                  semanticLabel: widget.leadingSemanticLabel,
+                  onTap: () => _nudge(-1),
+                ),
+              ),
+            ),
+          if (_canScrollRight)
+            Positioned(
+              right: 0,
+              top: 0,
+              bottom: 0,
+              child: Center(
+                child: WashdayScrollArrow(
+                  key: widget.trailingArrowKey,
+                  icon: Icons.chevron_right_rounded,
+                  semanticLabel: widget.trailingSemanticLabel,
+                  onTap: () => _nudge(1),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -983,6 +1278,7 @@ class WashdayField extends StatelessWidget {
     this.onChanged,
     this.textFieldKey,
     this.errorText,
+    this.focusNode,
   });
 
   final String label;
@@ -1000,6 +1296,7 @@ class WashdayField extends StatelessWidget {
   final ValueChanged<String>? onChanged;
   final Key? textFieldKey;
   final String? errorText;
+  final FocusNode? focusNode;
 
   @override
   Widget build(BuildContext context) {
@@ -1019,6 +1316,7 @@ class WashdayField extends StatelessWidget {
         TextField(
           key: textFieldKey,
           controller: controller,
+          focusNode: focusNode,
           obscureText: obscureText,
           keyboardType: keyboardType,
           textInputAction: textInputAction,

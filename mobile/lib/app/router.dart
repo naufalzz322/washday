@@ -13,6 +13,7 @@ import '../features/customer/category_services_screen.dart';
 import '../features/customer/checkout_screen.dart';
 import '../features/customer/customer_home_screen.dart';
 import '../features/customer/customer_orders_screen.dart';
+import '../features/customer/customer_edit_profile_screen.dart';
 import '../features/customer/customer_profile_screen.dart';
 import '../features/customer/customer_vouchers_screen.dart';
 import '../features/customer/loyalty_screen.dart';
@@ -77,6 +78,10 @@ GoRouter buildWashdayRouter() {
           GoRoute(
             path: '/customer/profile',
             builder: (context, state) => const CustomerProfileScreen(),
+          ),
+          GoRoute(
+            path: '/customer/edit-profile',
+            builder: (context, state) => const CustomerEditProfileScreen(),
           ),
           GoRoute(
             path: '/customer/loyalty',

@@ -90,7 +90,7 @@ class OrdersController extends Notifier<OrdersState> {
     required ServiceOffering service,
     required String dropOff,
     String? note,
-    bool useWelcomeVoucher = false,
+    String? voucherCode,
   }) {
     final today = ref.read(washdayTodayProvider);
     final id = 'LDR-${state.nextId.toString().padLeft(4, '0')}';
@@ -109,7 +109,7 @@ class OrdersController extends Notifier<OrdersState> {
       datedOn: today,
       dropOff: dropOff,
       note: trimmedNote == null || trimmedNote.isEmpty ? null : trimmedNote,
-      voucherCode: useWelcomeVoucher ? welcomeVoucherCode : null,
+      voucherCode: voucherCode,
     );
 
     state = state.copyWith(
@@ -316,8 +316,6 @@ class OrdersController extends Notifier<OrdersState> {
     );
   }
 }
-
-const welcomeVoucherCode = 'WELCOME10';
 
 final ordersProvider = NotifierProvider<OrdersController, OrdersState>(
   OrdersController.new,

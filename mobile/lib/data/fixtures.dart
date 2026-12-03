@@ -152,11 +152,51 @@ ServiceOffering? serviceById(String? id) {
 
 const welcomeVoucher = VoucherOffer(
   code: 'WELCOME10',
-  discount: '10% off',
+  percent: 10,
   minimumSpend: 3.00,
   cap: 5.00,
   description: '10% off your first wash & fold order.',
 );
+
+const foldVoucher = VoucherOffer(
+  code: 'FOLD15',
+  percent: 15,
+  minimumSpend: 6.00,
+  cap: 8.00,
+  description: '15% off a wash & fold bag over 6.00.',
+);
+
+const weekendVoucher = VoucherOffer(
+  code: 'WEEKEND5',
+  percent: 5,
+  minimumSpend: 0,
+  cap: 3.00,
+  description: '5% off a weekend drop-off, no minimum spend.',
+);
+
+const loyaltyVoucher = VoucherOffer(
+  code: 'LOYAL20',
+  percent: 20,
+  minimumSpend: 10.00,
+  cap: 12.00,
+  description: '20% off for loyalty members on orders over 10.00.',
+);
+
+/// Every offer the shop can publish, in the order they are presented.
+const voucherOffers = <VoucherOffer>[
+  welcomeVoucher,
+  foldVoucher,
+  weekendVoucher,
+  loyaltyVoucher,
+];
+
+VoucherOffer? voucherOfferByCode(String? code) {
+  if (code == null) return null;
+  for (final offer in voucherOffers) {
+    if (offer.code == code) return offer;
+  }
+  return null;
+}
 
 const clerkMetrics = <DashboardMetric>[
   DashboardMetric(label: 'Orders today', value: '12', note: '6 still open'),

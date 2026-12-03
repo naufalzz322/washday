@@ -88,18 +88,57 @@ const seedVouchers = <CustomerVoucher>[
     status: VoucherStatus.active,
   ),
   CustomerVoucher(
+    customerId: 'customer-a',
+    offer: foldVoucher,
+    status: VoucherStatus.active,
+  ),
+  CustomerVoucher(
+    customerId: 'customer-a',
+    offer: weekendVoucher,
+    status: VoucherStatus.active,
+  ),
+  CustomerVoucher(
+    customerId: 'customer-a',
+    offer: loyaltyVoucher,
+    status: VoucherStatus.expired,
+    statusNote: 'Expired 30 Sep',
+  ),
+  CustomerVoucher(
     customerId: 'customer-b',
     offer: welcomeVoucher,
     status: VoucherStatus.used,
     statusNote: 'Used on your 4 Oct order',
   ),
+  CustomerVoucher(
+    customerId: 'customer-b',
+    offer: foldVoucher,
+    status: VoucherStatus.active,
+  ),
+  CustomerVoucher(
+    customerId: 'customer-b',
+    offer: weekendVoucher,
+    status: VoucherStatus.expired,
+    statusNote: 'Expired 30 Sep',
+  ),
 ];
 
+/// Every voucher the customer has, active first, then used, then expired.
+List<CustomerVoucher> vouchersFor(String? customerId) {
+  final vouchers = seedVouchers
+      .where((voucher) => voucher.customerId == customerId)
+      .toList();
+  vouchers.sort((a, b) => a.status.index.compareTo(b.status.index));
+  return vouchers;
+}
+
+/// Vouchers the customer can still apply at checkout.
+List<CustomerVoucher> activeVouchersFor(String? customerId) => vouchersFor(
+  customerId,
+).where((voucher) => voucher.status == VoucherStatus.active).toList();
+
 CustomerVoucher? voucherFor(String? customerId) {
-  for (final voucher in seedVouchers) {
-    if (voucher.customerId == customerId) return voucher;
-  }
-  return null;
+  final vouchers = activeVouchersFor(customerId);
+  return vouchers.isEmpty ? null : vouchers.first;
 }
 
 const seedNotifications = <WashdayNotification>[

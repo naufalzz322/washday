@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/theme.dart';
 import '../../data/fixtures.dart';
+import '../../data/models.dart';
 import '../../shared/page.dart';
 import '../../shared/ui.dart';
 
@@ -19,103 +20,10 @@ class OwnerVouchersScreen extends StatelessWidget {
         const WashdayPageHeading(
           kicker: 'Offers',
           title: 'Voucher management',
-          subtitle: 'Manage your offers and their rules.',
+          subtitle: 'Your published offers and their rules.',
           dense: true,
         ),
-        WashdayCard(
-          padding: EdgeInsets.zero,
-          shadow: false,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(height: 4, color: WashdayColors.amber500),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 15, 16, 15),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            welcomeVoucher.code,
-                            style: WashdayType.style(
-                              size: 19,
-                              weight: 690,
-                              color: WashdayColors.ink,
-                              letterSpacing: 1.8,
-                              height: 1.2,
-                              tabularFigures: true,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        const WashdayStatusPill(
-                          'Active',
-                          tone: WashdayTone.teal,
-                          showDot: true,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      welcomeVoucher.discount,
-                      style: WashdayType.style(
-                        size: 34,
-                        weight: 690,
-                        color: WashdayColors.ink,
-                        height: 1,
-                        letterSpacing: -1.7,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Wash & fold orders · one offer per order.',
-                      style: WashdayType.muted(size: 12, height: 1.45),
-                    ),
-                    const SizedBox(height: 14),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        color: WashdayColors.surfaceMuted,
-                        borderRadius: BorderRadius.circular(
-                          WashdayRadii.control,
-                        ),
-                        border: Border.all(color: WashdayColors.hairline),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: _VoucherRule(
-                              label: 'Minimum spend',
-                              value: welcomeVoucher.minimumSpend
-                                  .toStringAsFixed(2),
-                            ),
-                          ),
-                          Container(
-                            width: 1,
-                            height: 30,
-                            color: WashdayColors.hairline,
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: _VoucherRule(
-                              label: 'Discount cap',
-                              value: welcomeVoucher.cap.toStringAsFixed(2),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
+        for (final offer in voucherOffers) _OfferCard(offer: offer),
         WashdayCard(
           padding: const EdgeInsets.fromLTRB(16, 15, 16, 8),
           shadow: false,
@@ -136,7 +44,7 @@ class OwnerVouchersScreen extends StatelessWidget {
         const WashdayNotice(
           title: 'Voucher rules',
           body:
-              'WELCOME10 applies to eligible wash & fold orders and is checked at weighing.',
+              'Each offer is checked at weighing against its minimum spend, its cap and the service. Only one offer can apply to an order.',
         ),
       ],
     );
@@ -147,6 +55,109 @@ class OwnerVouchersScreen extends StatelessWidget {
     'Check minimum spend at weighing, when the subtotal is known.',
     'Only one discount can apply to an order.',
   ];
+}
+
+class _OfferCard extends StatelessWidget {
+  const _OfferCard({required this.offer});
+
+  final VoucherOffer offer;
+
+  @override
+  Widget build(BuildContext context) {
+    final minimum = offer.minimumSpend <= 0
+        ? 'None'
+        : offer.minimumSpend.toStringAsFixed(2);
+    final cap = offer.cap.toStringAsFixed(2);
+
+    return WashdayCard(
+      padding: EdgeInsets.zero,
+      shadow: false,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(height: 4, color: WashdayColors.amber500),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 15, 16, 15),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        offer.code,
+                        style: WashdayType.style(
+                          size: 19,
+                          weight: 690,
+                          color: WashdayColors.ink,
+                          letterSpacing: 1.8,
+                          height: 1.2,
+                          tabularFigures: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    const WashdayStatusPill(
+                      'Active',
+                      tone: WashdayTone.teal,
+                      showDot: true,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  offer.discountLabel,
+                  style: WashdayType.style(
+                    size: 34,
+                    weight: 690,
+                    color: WashdayColors.ink,
+                    height: 1,
+                    letterSpacing: -1.7,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  offer.description,
+                  style: WashdayType.muted(size: 12, height: 1.45),
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: WashdayColors.surfaceMuted,
+                    borderRadius: BorderRadius.circular(WashdayRadii.control),
+                    border: Border.all(color: WashdayColors.hairline),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _VoucherRule(
+                          label: 'Minimum spend',
+                          value: minimum,
+                        ),
+                      ),
+                      Container(
+                        width: 1,
+                        height: 30,
+                        color: WashdayColors.hairline,
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: _VoucherRule(label: 'Discount cap', value: cap),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _VoucherRule extends StatelessWidget {

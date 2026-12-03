@@ -9,6 +9,10 @@ abstract final class WashdayColors {
   static const canvas = Color(0xFFF1F5F7);
   static const canvasTop = Color(0xFFE7F0F5);
 
+  /// Launch background. The Android and iOS launch screens use the same value,
+  /// so there is no flash before the in-app splash draws.
+  static const launch = Color(0xFFF5F9F9);
+
   static const ink = Color(0xFF0C1A23);
   static const inkSecondary = Color(0xFF20313C);
   static const textSecondary = Color(0xFF5A6A76);

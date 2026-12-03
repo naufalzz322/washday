@@ -58,7 +58,28 @@ final sessionProvider = NotifierProvider<SessionController, WashdayAccount?>(
   SessionController.new,
 );
 
+/// Profile edits made in this session, keyed by account id.
+///
+/// The edits are kept separately from the seeded accounts so they survive a
+/// route that is opened without signing in, and so signing out and back in
+/// as another account does not mix them up.
+class ProfileController extends Notifier<Map<String, WashdayAccount>> {
+  @override
+  Map<String, WashdayAccount> build() => const {};
+
+  void save(WashdayAccount account) {
+    state = {...state, account.id: account};
+  }
+}
+
+final profileProvider =
+    NotifierProvider<ProfileController, Map<String, WashdayAccount>>(
+      ProfileController.new,
+    );
+
 /// The signed-in account, or Customer A when a route is opened directly.
 final currentAccountProvider = Provider<WashdayAccount>((ref) {
-  return ref.watch(sessionProvider) ?? washdayAccounts.first;
+  final base = ref.watch(sessionProvider) ?? washdayAccounts.first;
+  final edited = ref.watch(profileProvider)[base.id];
+  return edited ?? base;
 });

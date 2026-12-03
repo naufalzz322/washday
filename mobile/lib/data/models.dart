@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../app/roles.dart';
 
 enum OrderStage {
@@ -259,6 +261,9 @@ class WashdayAccount {
     required this.role,
     this.customerId,
     this.hasPhoto = false,
+    this.phone = '',
+    this.fullName = '',
+    this.avatarInitial,
   });
 
   /// Stable identifier; customer accounts use `customer-a` / `customer-b`.
@@ -271,17 +276,51 @@ class WashdayAccount {
   final String? customerId;
   final bool hasPhoto;
 
+  /// Contact number the customer added to their profile.
+  final String phone;
+
+  /// The customer's own name, as entered in Edit profile.
+  final String fullName;
+
+  /// Overrides the role letter on the avatar, used once a profile name is set.
+  final String? avatarInitial;
+
+  WashdayAccount copyWith({
+    String? name,
+    String? email,
+    String? detail,
+    String? phone,
+    String? fullName,
+    String? avatarInitial,
+  }) {
+    return WashdayAccount(
+      id: id,
+      name: name ?? this.name,
+      email: email ?? this.email,
+      password: password,
+      detail: detail ?? this.detail,
+      role: role,
+      customerId: customerId,
+      hasPhoto: hasPhoto,
+      phone: phone ?? this.phone,
+      fullName: fullName ?? this.fullName,
+      avatarInitial: avatarInitial ?? this.avatarInitial,
+    );
+  }
+
   String get homeRoute => switch (role) {
     WashdayRole.customer => '/customer/home',
     WashdayRole.clerk => '/clerk/home',
     WashdayRole.owner => '/owner/home',
   };
 
-  String get initial => switch (role) {
-    WashdayRole.customer => 'A',
-    WashdayRole.clerk => 'K',
-    WashdayRole.owner => 'O',
-  };
+  String get initial =>
+      avatarInitial ??
+      switch (role) {
+        WashdayRole.customer => 'A',
+        WashdayRole.clerk => 'K',
+        WashdayRole.owner => 'O',
+      };
 }
 
 class LoyaltyAccount {
@@ -423,17 +462,30 @@ class QueueEntry {
 class VoucherOffer {
   const VoucherOffer({
     required this.code,
-    required this.discount,
+    required this.percent,
     required this.minimumSpend,
     required this.cap,
     required this.description,
   });
 
   final String code;
-  final String discount;
+
+  /// Percentage taken off the measured subtotal, before the [cap] applies.
+  final int percent;
   final double minimumSpend;
   final double cap;
   final String description;
+
+  String get discountLabel => '$percent% off';
+
+  /// The offer only applies once the measured subtotal reaches the minimum.
+  bool appliesTo(double subtotal) => subtotal >= minimumSpend;
+
+  /// Discount for a measured subtotal, or zero below the minimum spend.
+  double discountFor(double subtotal) {
+    if (!appliesTo(subtotal)) return 0;
+    return math.min(subtotal * percent / 100, cap);
+  }
 }
 
 class ReceiptLine {

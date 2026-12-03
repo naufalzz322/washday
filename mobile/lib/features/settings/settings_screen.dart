@@ -159,14 +159,6 @@ class _WashdaySettingsScreenState extends ConsumerState<WashdaySettingsScreen> {
                     onTap: () => context.push('/customer/profile'),
                   ),
                   WashdayListRow(
-                    title: 'Notifications',
-                    subtitle: 'Order and pickup updates',
-                    leading: const WashdayLeadingTile(
-                      child: Icon(Icons.notifications_none_rounded),
-                    ),
-                    onTap: () => context.push('/customer/notifications'),
-                  ),
-                  WashdayListRow(
                     title: 'Loyalty card',
                     subtitle: 'Stamps and reward progress',
                     leading: const WashdayLeadingTile(

@@ -17,10 +17,6 @@ class WelcomeScreen extends StatelessWidget {
     final width = MediaQuery.sizeOf(context).width;
     final gutter = WashdayViewport.gutter(context);
     final titleSize = (width * 0.12).clamp(42.0, 56.0);
-    final contentWidth = math.min(
-      WashdayViewport.contentMaxWidth,
-      width - gutter * 2,
-    );
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -58,6 +54,14 @@ class WelcomeScreen extends StatelessWidget {
                               constraints.viewportMainAxisExtent -
                               constraints.precedingScrollExtent;
                           final heroHeight = remaining.clamp(220.0, 440.0);
+                          // Take the width from the layout, not from
+                          // MediaQuery: on the first frame the window size can
+                          // still be zero, which made the hero card ask for a
+                          // negative width.
+                          final heroWidth = math.min(
+                            WashdayViewport.contentMaxWidth,
+                            constraints.crossAxisExtent,
+                          );
                           return SliverToBoxAdapter(
                             child: Center(
                               child: ConstrainedBox(
@@ -65,7 +69,7 @@ class WelcomeScreen extends StatelessWidget {
                                   maxWidth: WashdayViewport.contentMaxWidth,
                                 ),
                                 child: _WelcomeMedia(
-                                  width: contentWidth,
+                                  width: heroWidth,
                                   height: heroHeight,
                                 ),
                               ),

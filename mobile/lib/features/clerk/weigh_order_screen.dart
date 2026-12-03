@@ -1,11 +1,10 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/roles.dart';
 import '../../app/theme.dart';
+import '../../data/fixtures.dart';
 import '../../data/models.dart';
 import '../../data/orders_controller.dart';
 import '../../shared/page.dart';
@@ -66,12 +65,12 @@ class _WeighOrderScreenState extends ConsumerState<WeighOrderScreen> {
 
   double get _subtotal => _measure * (_order?.unitRate ?? 0);
 
-  bool get _canUseVoucher =>
-      _order?.voucherCode == welcomeVoucherCode && _subtotal >= 3;
+  VoucherOffer? get _offer => voucherOfferByCode(_order?.voucherCode);
 
   double get _discount {
-    if (!_useVoucher || !_canUseVoucher) return 0;
-    return math.min(_subtotal * 0.1, 5);
+    final offer = _offer;
+    if (!_useVoucher || offer == null) return 0;
+    return offer.discountFor(_subtotal);
   }
 
   double get _total => _subtotal - _discount;
@@ -110,7 +109,7 @@ class _WeighOrderScreenState extends ConsumerState<WeighOrderScreen> {
           ? order.measure!.toStringAsFixed(1)
           : order.measure!.toInt().toString();
     }
-    _useVoucher = order?.voucherCode == welcomeVoucherCode;
+    _useVoucher = order?.voucherCode != null;
   }
 
   void _confirm(WashdayOrder order) {
@@ -306,12 +305,12 @@ class _WeighOrderScreenState extends ConsumerState<WeighOrderScreen> {
                   'Rate ${order.rateLabel}. ${_measure > 0 ? 'Measured $_measureLabel.' : 'Enter the measured amount.'}',
                   style: WashdayType.muted(size: 11, height: 1.5),
                 ),
-                if (order.voucherCode != null) ...[
+                if (_offer != null) ...[
                   const SizedBox(height: 14),
                   _DiscountChoice(
                     selected: _useVoucher,
-                    title: '${order.voucherCode} · 10% off',
-                    subtitle: 'Minimum spend 3.00 · capped at 5.00',
+                    title: '${_offer!.code} · ${_offer!.discountLabel}',
+                    subtitle: _discountRuleFor(_offer!, _subtotal, _measure),
                     onTap: confirmed
                         ? null
                         : () => setState(() {
@@ -573,4 +572,14 @@ class _PriceRow extends StatelessWidget {
       ),
     );
   }
+}
+
+String _discountRuleFor(VoucherOffer offer, double subtotal, double measure) {
+  final cap = offer.cap.toStringAsFixed(2);
+  if (offer.minimumSpend <= 0) return 'No minimum spend · capped at $cap';
+  final minimum = offer.minimumSpend.toStringAsFixed(2);
+  if (measure > 0 && !offer.appliesTo(subtotal)) {
+    return 'Spend $minimum to apply · capped at $cap';
+  }
+  return 'Minimum spend $minimum · capped at $cap';
 }

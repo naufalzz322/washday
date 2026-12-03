@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/theme.dart';
 import '../../data/orders_controller.dart';
-import '../../data/seed.dart';
 import '../../data/session_controller.dart';
 import '../../shared/page.dart';
 import '../../shared/ui.dart';
@@ -17,9 +16,9 @@ class CustomerProfileScreen extends ConsumerWidget {
     final account = ref.watch(currentAccountProvider);
     final orders = ref.watch(ordersProvider).forCustomer(account.customerId);
     final collected = orders.where((order) => order.isCollected).length;
-    final loyalty = loyaltyFor(account.customerId);
-    final remaining = (10 - loyalty.stamps).clamp(0, 10);
-    final firstName = account.detail.split(' · ').first;
+    final displayName = account.fullName.isEmpty
+        ? account.name
+        : account.fullName;
 
     return WashdayPage(
       bottomClearance: 112,
@@ -38,7 +37,7 @@ class CustomerProfileScreen extends ConsumerWidget {
         const WashdayPageHeading(
           kicker: 'Account',
           title: 'Profile',
-          subtitle: 'Your details and loyalty progress.',
+          subtitle: 'Your details and order history.',
         ),
         WashdayDeepCard(
           padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
@@ -70,12 +69,16 @@ class CustomerProfileScreen extends ConsumerWidget {
                     const WashdayKicker('Customer', color: Color(0xB3FFFFFF)),
                     const SizedBox(height: 6),
                     Text(
-                      account.name,
+                      displayName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: WashdayType.title(size: 22, color: Colors.white),
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      firstName,
+                      account.email,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: WashdayType.muted(
                         size: 12,
                         color: const Color(0xCCFFFFFF),
@@ -89,7 +92,6 @@ class CustomerProfileScreen extends ConsumerWidget {
         ),
         WashdayMetricStrip(
           metrics: [
-            WashdayMetric(value: '${loyalty.stamps}', label: 'Stamps'),
             WashdayMetric(value: '${orders.length}', label: 'Orders'),
             WashdayMetric(value: '$collected', label: 'Collected'),
           ],
@@ -102,81 +104,20 @@ class CustomerProfileScreen extends ConsumerWidget {
             children: [
               Text('Account details', style: WashdayType.title(size: 17)),
               const SizedBox(height: 6),
+              WashdayDetailRow('Name', displayName),
               WashdayDetailRow('Email', account.email),
-              const WashdayDetailRow('Phone', 'Optional · not added'),
+              WashdayDetailRow(
+                'Phone',
+                account.phone.isEmpty ? 'Optional · not added' : account.phone,
+              ),
             ],
           ),
         ),
-        WashdayCard(
-          padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
-          shadow: false,
-          onTap: () => context.push('/customer/loyalty'),
-          child: Row(
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: WashdayColors.teal100,
-                  borderRadius: BorderRadius.circular(WashdayRadii.tile),
-                ),
-                child: const Icon(
-                  Icons.verified_user_outlined,
-                  size: 18,
-                  color: WashdayColors.teal700,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Loyalty card',
-                            style: WashdayType.strong(size: 14),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '${loyalty.stamps} / 10',
-                          style: WashdayType.style(
-                            size: 12,
-                            weight: 650,
-                            color: WashdayColors.inkSecondary,
-                            tabularFigures: true,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 7),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(WashdayRadii.pill),
-                      child: LinearProgressIndicator(
-                        value: loyalty.stamps / 10,
-                        minHeight: 5,
-                        color: WashdayColors.teal600,
-                        backgroundColor: WashdayColors.hairline,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      '$remaining more pickups to a reward',
-                      style: WashdayType.muted(size: 11, height: 1.3),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 6),
-              const Icon(
-                Icons.chevron_right_rounded,
-                size: 20,
-                color: WashdayColors.slate400,
-              ),
-            ],
-          ),
+        WashdayButton(
+          label: 'Edit profile',
+          icon: Icons.edit_outlined,
+          tone: WashdayButtonTone.secondary,
+          onPressed: () => context.push('/customer/edit-profile'),
         ),
       ],
     );
